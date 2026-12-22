@@ -36,6 +36,7 @@ import 'store.dart';
 import 'sync.dart';
 import 'templates.dart';
 import 'theme.dart';
+import 'todo_note.dart';
 import 'todos.dart';
 import 'transcript.dart';
 import 'update.dart';
@@ -2978,8 +2979,9 @@ class _SceneDetailState extends State<SceneDetail> {
           Text(t, style: TextStyle(fontSize: 13, color: K.faint)),
         ]);
     final todo = [
-      for (final a in s.actions) '${a['text']}${(a['who'] ?? '').toString().isNotEmpty ? '（${a['who']}）' : ''}',
-      for (final r in s.reminders) '${r['text']}${(r['when'] ?? '').toString().isNotEmpty ? ' · ${r['when']}' : ''}',
+      for (final (head, l) in [('', s.steps), ('提醒 · ', s.reminds)])
+        for (final a in l)
+          '$head${a['text']}${'${a['who'] ?? ''}'.isNotEmpty ? '（${a['who']}）' : ''}${'${a['when'] ?? ''}'.isNotEmpty ? ' · ${a['when']}' : ''}${noteTail(a)}',
     ];
     const body = TextStyle(fontSize: 14, height: 1.7);
     final header = <Widget>[
@@ -3849,7 +3851,7 @@ class WeekNav extends StatelessWidget {
 
 // ───────── 待办 ─────────
 
-/// 中栏（待办）：所有段的待办，分「有时间的」「没时间的」，打了勾的收进底下的「已完成」。
+/// 中栏（待办）：所有段的待办，分「提醒」「待办」，打了勾的收进底下的「已完成」。
 class TodoColumn extends StatefulWidget {
   final Store store;
   final List<Scene> scenes; // 还有没办完待办的段，问小耳时当资料
@@ -3887,7 +3889,7 @@ class _TodoColumnState extends State<TodoColumn> {
   Widget build(BuildContext context) {
     final all = todosOf(widget.store.scenes);
     final open = all.where((t) => !t.done).toList();
-    final timed = open.where((t) => t.timed).toList(), untimed = open.where((t) => !t.timed).toList();
+    final reminds = open.where((t) => t.reminder).toList(), steps = open.where((t) => !t.reminder).toList();
     final done = all.where((t) => t.done).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
@@ -3899,11 +3901,11 @@ class _TodoColumnState extends State<TodoColumn> {
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, children: [
             _Stat(Icons.check_circle_outline, '${open.length} 件没办完', todo: open.isNotEmpty),
-            if (timed.isNotEmpty) _Stat(Icons.alarm, '${timed.length} 件有时间'),
+            if (reminds.isNotEmpty) _Stat(Icons.alarm, '${reminds.length} 件是提醒'),
             if (done.isNotEmpty) _Stat(Icons.done_all, '已完成 ${done.length}'),
           ]),
           const SizedBox(height: 8),
-          Text('所有录音里整理出的要办的事。打的勾记在那一段里，每日时间线里也跟着打勾。', style: TextStyle(fontSize: 12, color: K.faint)),
+          Text('所有录音里整理出的要办的事。打的勾记在那一段里，每日时间线里也跟着打勾。\n「提醒 / 待办」标签点一下就能换，也能写备注。', style: TextStyle(fontSize: 12, color: K.faint)),
         ]),
       ),
       Expanded(
@@ -3917,8 +3919,8 @@ class _TodoColumnState extends State<TodoColumn> {
                 padding: EdgeInsets.all(24),
                 child: Text('整理出来的待办都会汇到这。现在还没有。', style: TextStyle(color: K.mute, fontSize: 14)),
               ),
-            if (timed.isNotEmpty) ...[_head('有时间的', timed.length), for (final t in timed) _tile(t)],
-            if (untimed.isNotEmpty) ...[_head('没时间的', untimed.length), for (final t in untimed) _tile(t)],
+            if (reminds.isNotEmpty) ...[_head('提醒', reminds.length), for (final t in reminds) _tile(t)],
+            if (steps.isNotEmpty) ...[_head('待办', steps.length), for (final t in steps) _tile(t)],
             if (done.isNotEmpty) ...[
               InkWell(
                 borderRadius: BorderRadius.circular(8),
@@ -3943,7 +3945,7 @@ class _TodoColumnState extends State<TodoColumn> {
   }
 }
 
-/// 一条待办：勾 + 原文 + 什么时候 / 谁去做 + 来源（点了打开那段）；Mac 上能放进「提醒事项」。
+/// 一条待办：勾 + 原文 + 提醒 / 待办标签 + 什么时候 / 谁去做 + 备注 + 来源（点了打开那段）；Mac 上能放进「提醒事项」。
 class TodoTile extends StatefulWidget {
   final Todo todo;
   final Store store;
@@ -3969,6 +3971,18 @@ class _TodoTileState extends State<TodoTile> {
       _snack('没记上：$e');
     }
     if (mounted) setState(() => _saving = false);
+  }
+
+  Future<void> _annotate({String? note, bool? reminder}) async {
+    setState(() => _saving = true);
+    final err = await annotate(widget.store, widget.todo, note: note, reminder: reminder);
+    if (err.isNotEmpty) _snack(err);
+    if (mounted) setState(() => _saving = false);
+  }
+
+  Future<void> _writeNote() async {
+    final v = await askNote(context, widget.todo);
+    if (v != null && v != widget.todo.note) await _annotate(note: v);
   }
 
   Future<void> _remind() async {
@@ -4011,9 +4025,9 @@ class _TodoTileState extends State<TodoTile> {
                 Text(t.text,
                     style: TextStyle(fontSize: 14.5, height: 1.5, color: t.done ? K.faint : K.ink,
                         decoration: t.done ? TextDecoration.lineThrough : null)),
-                if (t.when.isNotEmpty || t.who.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Wrap(spacing: 10, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                const SizedBox(height: 3),
+                Wrap(spacing: 10, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    TypePill(reminder: t.reminder, onTap: _saving ? null : () => _annotate(reminder: !t.reminder)),
                     if (t.when.isNotEmpty)
                       Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(Icons.alarm, size: 13, color: K.todo),
@@ -4021,13 +4035,20 @@ class _TodoTileState extends State<TodoTile> {
                         Text(t.when, style: TextStyle(fontSize: 12.5, color: K.todo)),
                       ]),
                     if (t.who.isNotEmpty) Text('谁去做：${t.who}', style: TextStyle(fontSize: 12.5, color: K.mute)),
-                  ]),
-                ],
+                ]),
+                if (t.note.isNotEmpty) NoteLine(t.note, onTap: _saving ? null : _writeNote),
                 const SizedBox(height: 2),
-                InkWell(
-                  onTap: widget.onOpen,
-                  child: Text('${t.source} ›', style: TextStyle(fontSize: 12.5, color: K.accent)),
-                ),
+                Wrap(spacing: 14, runSpacing: 2, children: [
+                  InkWell(
+                    onTap: widget.onOpen,
+                    child: Text('${t.source} ›', style: TextStyle(fontSize: 12.5, color: K.accent)),
+                  ),
+                  if (t.note.isEmpty)
+                    InkWell(
+                      onTap: _saving ? null : _writeNote,
+                      child: Text('写备注', style: TextStyle(fontSize: 12.5, color: K.mute)),
+                    ),
+                ]),
               ]),
             ),
           ),

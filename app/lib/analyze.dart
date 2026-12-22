@@ -247,19 +247,30 @@ bool sameTodo(String a, String b) {
   return x.intersection(y).length / (x.length < y.length ? x.length : y.length) >= 0.5;
 }
 
-/// 模型常把同一件事同时放进「行动」和「提醒」：跟某条提醒说的是一回事的行动去掉。
-List<Map<String, dynamic>> dedupeActions(List<Map<String, dynamic>> actions, List<Map<String, dynamic>> reminders) =>
-    [for (final a in actions) if (!reminders.any((r) => sameTodo(a['text'], r['text']))) a];
+/// 两句话有多像（0～1，两字片段重合占长的那句多少）：几条都算同一件事时，挑最像的那条用。
+double todoLikeness(String a, String b) {
+  if (a == b) return 1;
+  final x = _grams(a), y = _grams(b);
+  if (x.isEmpty || y.isEmpty) return 0;
+  return x.intersection(y).length / (x.length > y.length ? x.length : y.length);
+}
 
-/// 同一件事只留一条（先出现的那条；后面重复的打过勾就把勾带上）。
+/// 模型常把同一件事同时放进「行动」和「提醒」：跟某条提醒说的是一回事的行动去掉。我写过备注的留着，不丢字。
+List<Map<String, dynamic>> dedupeActions(List<Map<String, dynamic>> actions, List<Map<String, dynamic>> reminders) =>
+    [for (final a in actions) if ('${a['note'] ?? ''}'.isNotEmpty || !reminders.any((r) => sameTodo(a['text'], r['text']))) a];
+
+/// 同一件事只留一条（先出现的那条；后面重复的打过勾就把勾带上，写过备注的接在后面）。
 List<Map<String, dynamic>> uniqTodos(List<Map<String, dynamic>> todos) {
   final out = <Map<String, dynamic>>[];
   for (final t in todos) {
     final i = out.indexWhere((o) => sameTodo('${o['text']}', '${t['text']}'));
     if (i < 0) {
       out.add(Map<String, dynamic>.from(t));
-    } else if (t['done'] == true) {
-      out[i]['done'] = true;
+    } else {
+      if (t['done'] == true) out[i]['done'] = true;
+      final a = '${out[i]['note'] ?? ''}', b = '${t['note'] ?? ''}';
+      if (b.isNotEmpty && !a.contains(b)) out[i]['note'] = a.isEmpty ? b : '$a\n$b';
+      if (t['type'] != null) out[i]['type'] ??= t['type'];
     }
   }
   return out;
@@ -431,6 +442,7 @@ Set<String> _grams(String t) {
 /// - not_mine_task：不进我的待办（dismissed），who 原来是「我」/ 空的改成「别人」
 /// - not_task：不算一件事（dismissed）
 /// - project：换到我选的项目（project）
+/// - note：我写的备注（空的 = 删掉）；type：我标的提醒 / 待办（reminder / todo）。这两样跟项目一样不算确认
 List<Map<String, dynamic>> applyFixes(List<Map<String, dynamic>> actions, List<Map<String, dynamic>> fixes,
     {String? sceneId, Set<String> sceneIds = const {}, String list = 'actions'}) {
   final out = [for (final a in actions) Map<String, dynamic>.from(a)];
@@ -490,6 +502,13 @@ List<Map<String, dynamic>> applyFixes(List<Map<String, dynamic>> actions, List<M
         case 'project':
           a['project'] = '${fix['project'] ?? ''}';
           continue; // 换项目不算确认
+        case 'note':
+          final n = '${fix['note'] ?? ''}';
+          n.isEmpty ? a.remove('note') : a['note'] = n;
+          continue;
+        case 'type':
+          a['type'] = '${fix['type']}';
+          continue;
         default:
           continue;
       }

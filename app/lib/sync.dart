@@ -588,6 +588,7 @@ class Syncer {
         });
         if (_gone(r)) continue;
         carryDone(before, res['scenes']);
+        carryNotes(before, res['scenes']);
         await store.syncNoteTodos(res); // 现场会议 / 随手记笔记里的 ☐：代码变成待办（笔记的勾为准）
         await store.putResult(r.stem, res);
         r

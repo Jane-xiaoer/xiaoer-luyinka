@@ -39,6 +39,13 @@ class Scene {
   // 要看全部（待确认、纠正、合并）的直接用 pairs()。
   List<Map<String, dynamic>> get actions => [for (final a in pairs('actions')) if (a['dismissed'] != true) a];
   List<Map<String, dynamic>> get reminders => [for (final a in pairs('reminders')) if (a['dismissed'] != true) a];
+  /// 按「待办 / 提醒」分好的（我改过类型的听我的），给人看的清单用；上面两个是模型原来的分法，下标跟台账、命令对得上。
+  List<Map<String, dynamic>> get steps => _typed(false);
+  List<Map<String, dynamic>> get reminds => _typed(true);
+  List<Map<String, dynamic>> _typed(bool reminder) => [
+        for (final (k, l) in reminder ? [('reminders', reminders), ('actions', actions)] : [('actions', actions), ('reminders', reminders)])
+          for (final a in l) if (isReminder(k, a) == reminder) a,
+      ];
   List<List<String>> get text => [for (final x in (d['text'] as List? ?? const [])) List<String>.from(x)];
   // 开会 / 商业洽谈才有：云端单独整理的标准会议纪要（结构化 + 可直接复制的 Markdown）
   Map<String, dynamic>? get minutes => d['minutes'] == null ? null : Map<String, dynamic>.from(d['minutes']);
@@ -284,6 +291,46 @@ class Store extends ChangeNotifier {
     // 换成新列表而不是改原列表那一格：原列表可能带着更窄的类型（比如 List<Map<String, String>>），塞不进 bool
     t.scene.d[t.kind] = [for (final (i, x) in l.indexed) i == t.index ? m : x];
     await putScene(t.scene);
+  }
+
+  /// 给一件事写备注（空的 = 删掉）/ 标成提醒或待办。不算确认，还留在待确认里；重新整理时记得。
+  Future<void> annotateTodo(Todo old, {String? note, bool? reminder}) async {
+    // 弹窗开着的时候这条录音可能刚重新整理过：按原文重新找到它，别写到别的事上
+    final s = (_scenes[old.scene.stem] ?? const <Scene>[]).where((x) => x.id == old.scene.id).firstOrNull;
+    final same = [if (s != null) for (final x in todosOf([s])) if (x.text == old.text) x];
+    final t = same.where((x) => x.kind == old.kind && x.index == old.index).firstOrNull ?? same.firstOrNull;
+    if (t == null) throw StateError('这段刚重新整理过，找不到这件事了');
+    final type = reminder == null ? null : (reminder ? 'reminder' : 'todo');
+    // 笔记里来的：记在笔记那一行的身份上，从笔记重算也带着
+    if (await editNoteTodo(t, (x, _, _) => x, meta: (m) {
+      if (note != null) m.note = note;
+      if (type != null) m.type = type;
+    })) {
+      return;
+    }
+    final l = t.scene.d[t.kind] as List;
+    final m = Map<String, dynamic>.from(l[t.index]);
+    if (note != null) note.isEmpty ? m.remove('note') : m['note'] = note;
+    if (type != null) m['type'] = type;
+    t.scene.d[t.kind] = [for (final (i, x) in l.indexed) i == t.index ? m : x];
+    await putScene(t.scene);
+    for (final fix in [
+      if (note != null) {'kind': 'note', 'note': note},
+      if (type != null) {'kind': 'type', 'type': type},
+    ]) {
+      await lib.addFix({
+        'at': _isoTz(DateTime.now()),
+        'by': '我',
+        'src': '录音卡 App · 待办',
+        'rec': t.scene.stem,
+        'scene': t.scene.id,
+        'list': t.kind,
+        't': '${m['t'] ?? ''}',
+        'text': '${m['text'] ?? ''}',
+        'said': '${m['said'] ?? ''}',
+        'fix': fix,
+      });
+    }
   }
 
   /// 把纠正记录套到已经整理好的录音上（不用重新整理）：比如在原型 / 别的地方纠正过的，打开待确认时就生效。

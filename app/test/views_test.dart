@@ -41,7 +41,7 @@ void main() {
     await tmp.delete(recursive: true);
   });
 
-  testWidgets('待办：分有时间 / 没时间，打勾进已完成；每周回顾：过完没生成有提示；个人感悟有按主题整理', (tester) async {
+  testWidgets('待办：分提醒 / 待办，打勾进已完成；每周回顾：过完没生成有提示；个人感悟有按主题整理', (tester) async {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async => null);
     // 播放器插件在测试里没有原生实现：它的通道一律回「成功」
     tester.binding.defaultBinaryMessenger.allMessagesHandler = (channel, handler, message) async =>
@@ -59,8 +59,8 @@ void main() {
 
     await tester.tap(find.text('待办'));
     await tester.pumpAndSettle();
-    expect(find.text('有时间的'), findsOneWidget);
-    expect(find.text('没时间的'), findsOneWidget);
+    expect(find.text('1 件是提醒'), findsOneWidget);
+    expect(find.text('写备注'), findsNWidgets(2));
     expect(find.text('跟进合同'), findsOneWidget);
     expect(find.text('下周三'), findsOneWidget);
     expect(find.text('谁去做：我'), findsOneWidget);
@@ -74,7 +74,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.text('已完成（1）'), findsOneWidget);
-    expect(find.text('有时间的'), findsNothing);
+    expect(find.text('1 件是提醒'), findsNothing);
     expect(store.scenes.firstWhere((s) => s.id == 'a').reminders.single['done'], isTrue);
 
     // 点来源：右栏打开那段

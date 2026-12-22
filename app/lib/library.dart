@@ -19,6 +19,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'store.dart';
 import 'templates.dart';
+import 'todos.dart';
 
 class Library {
   Directory root;
@@ -393,9 +394,9 @@ class Library {
         // 别人的事（宙 #297）：写明是谁的、不给勾选框——不是我要打勾的待办
         final who = shownWho(t['who']);
         if (who.isNotEmpty && who != '我们') {
-          b.writeln('  - $who的：${t['text']}$when');
+          b.writeln('  - $who的：${t['text']}$when${noteTail(t)}');
         } else {
-          b.writeln('  - [${t['done'] == true ? 'x' : ' '}] ${t['text']}$when');
+          b.writeln('  - [${t['done'] == true ? 'x' : ' '}] ${t['text']}$when${noteTail(t)}');
         }
       }
     }
@@ -484,8 +485,8 @@ String legacyBody(Scene s) {
   list('核心观点', s.views);
   list('有价值的内容', s.valuable);
   list('值得记住的', s.memorable.map((m) => '「${m['text']}」'));
-  list('下一步行动', s.actions.map((a) => '${a['text']}${shownWho(a['who']).isNotEmpty ? '（${shownWho(a['who'])}）' : ''}'));
-  list('提醒事项', s.reminders.map((r) => '${r['text']}${(r['when'] ?? '') != '' ? '（${r['when']}）' : ''}'));
+  list('下一步行动', s.steps.map(todoLine));
+  list('提醒事项', s.reminds.map(todoLine));
   return b.toString().trim();
 }
 

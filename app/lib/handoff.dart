@@ -10,8 +10,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'store.dart';
-import 'templates.dart' show shownWho;
 import 'theme.dart';
+import 'todos.dart';
 
 const defaultRules = '''按下面的规则处理我录音卡这一天的整理结果：
 1. 每个场景在我的工作台里记一条：时间、标题、分类、人物、事件、核心观点、下一步行动、提醒事项。
@@ -41,8 +41,8 @@ String dayMarkdown(String day, List<Scene> scenes, {bool fullText = true}) {
     list('核心观点', s.views);
     list('有价值的内容', s.valuable);
     list('值得记住的', s.memorable.map((m) => '[${m['t']}] ${m['text']}'));
-    list('下一步行动', s.actions.map((a) => '${a['text']}${shownWho(a['who']).isNotEmpty ? '（${shownWho(a['who'])}）' : ''}'));
-    list('提醒事项', s.reminders.map((r) => '${r['text']}${(r['when'] ?? '') != '' ? '（${r['when']}）' : ''}'));
+    list('下一步行动', s.steps.map(todoLine));
+    list('提醒事项', s.reminds.map(todoLine));
     if (s.body.isNotEmpty) {
       b.writeln('\n${s.body.replaceAllMapped(RegExp(r'^(#+) ', multiLine: true), (m) => '##${m[1]} ')}');
     } else if (s.minutesMd.isNotEmpty) {

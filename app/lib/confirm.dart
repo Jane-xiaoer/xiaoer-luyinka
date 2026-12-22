@@ -10,6 +10,7 @@ import 'people.dart';
 import 'store.dart';
 import 'templates.dart';
 import 'theme.dart';
+import 'todo_note.dart';
 import 'todos.dart';
 
 // ───────── 待确认 ─────────
@@ -97,6 +98,20 @@ class _ConfirmViewState extends State<ConfirmView> {
     if (mounted) setState(() => _busy.remove(k));
   }
 
+  /// 写备注 / 换提醒待办：不算确认，这张卡还留着。
+  Future<void> _annotate(Todo t, {String? note, bool? reminder}) async {
+    final k = _key(t);
+    setState(() => _busy.add(k));
+    final err = await annotate(widget.store, t, note: note, reminder: reminder);
+    if (err.isNotEmpty) _snack(err);
+    if (mounted) setState(() => _busy.remove(k));
+  }
+
+  Future<void> _writeNote(Todo t) async {
+    final v = await askNote(context, t);
+    if (v != null && v != t.note) await _annotate(t, note: v);
+  }
+
   Future<String?> _ask(String title, String hint) async {
     final c = TextEditingController();
     return showDialog<String>(
@@ -171,7 +186,8 @@ class _ConfirmViewState extends State<ConfirmView> {
               const SizedBox(height: 10),
               Text(
                   '最近两周录音里拆出来的事，过一眼：是你的、是谁的、不是任务、换项目。改了马上生效，'
-                  '下次重新整理同一条录音也记得${widget.ledger == null ? '' : '，经纪人台账跟着改'}。不点也照常进待办。',
+                  '下次重新整理同一条录音也记得${widget.ledger == null ? '' : '，经纪人台账跟着改'}。不点也照常进待办。\n'
+                  '「提醒 / 待办」标签点一下就能换，也能写备注。',
                   style: TextStyle(fontSize: 12.5, height: 1.5, color: K.faint)),
             ]),
           ),
@@ -247,6 +263,10 @@ class _ConfirmViewState extends State<ConfirmView> {
       decoration: BoxDecoration(color: K.tile, borderRadius: BorderRadius.circular(14), border: Border.all(color: K.line)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8, top: 1),
+            child: TypePill(reminder: t.reminder, onTap: busy ? null : () => _annotate(t, reminder: !t.reminder)),
+          ),
           if (notMe) _tag('像是$who的', K.todo),
           if (who.isEmpty) _tag('拿不准是谁的', K.mute),
           Expanded(child: Text(t.text, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, height: 1.4, color: K.ink))),
@@ -263,8 +283,10 @@ class _ConfirmViewState extends State<ConfirmView> {
             ]), style: TextStyle(fontSize: 13.5, height: 1.5, color: K.ink)),
           ),
         ],
+        if (t.note.isNotEmpty) ...[const SizedBox(height: 6), NoteLine(t.note, onTap: busy ? null : () => _writeNote(t))],
         const SizedBox(height: 6),
         Wrap(spacing: 14, runSpacing: 2, children: [
+          if (t.when.isNotEmpty) Text('什么时候：${t.when}', style: TextStyle(fontSize: 12.5, color: K.todo)),
           if ('${raw['t'] ?? ''}'.isNotEmpty) Text('${raw['t']}', style: TextStyle(fontSize: 12.5, color: K.accent)),
           Text('谁说的：${speaker.isEmpty ? '没认出' : speaker}', style: TextStyle(fontSize: 12.5, color: K.mute)),
           Text('猜归：${who.isEmpty ? '—' : who}', style: TextStyle(fontSize: 12.5, color: K.mute)),
@@ -286,6 +308,7 @@ class _ConfirmViewState extends State<ConfirmView> {
                 OutlinedButton(onPressed: () => _pickOwner(t), child: const Text('是谁的 ▾')),
                 OutlinedButton(onPressed: () => _do(t, 'not_task'), child: const Text('不是任务')),
                 OutlinedButton(onPressed: () => _pickProject(t), child: const Text('换项目 ▾')),
+                OutlinedButton(onPressed: () => _writeNote(t), child: Text(t.note.isEmpty ? '写备注' : '改备注')),
               ]),
       ]),
     );

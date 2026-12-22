@@ -13,8 +13,10 @@ class LineMeta {
   String? ref;
   String? who; // 待确认里亲手定的归谁（名单外的人也认，芯 +46 P2）
   String? project; // 待确认里换的项目（重新整理也不丢，芯 +46 P3）
+  String? note; // 我给这件事写的备注（空串 = 删掉了）
+  String? type; // 我标的：reminder 提醒 / todo 待办
   bool? sync; // 带上的旧待办：上次对过去的勾（两边谁变了听谁的，芯 +46 P1）
-  LineMeta(this.id, {this.at, this.src = 'me', this.ref, this.who, this.project, this.sync});
+  LineMeta(this.id, {this.at, this.src = 'me', this.ref, this.who, this.project, this.note, this.type, this.sync});
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -23,16 +25,19 @@ class LineMeta {
         if (ref != null) 'ref': ref,
         if (who != null) 'who': who,
         if (project != null) 'project': project,
+        if (note != null) 'note': note,
+        if (type != null) 'type': type,
         if (sync != null) 'sync': sync,
       };
   static LineMeta fromJson(dynamic j) {
     final m = j is Map ? j : const {};
     return LineMeta('${m['id'] ?? newLineId()}',
         at: (m['at'] as num?)?.toDouble(), src: '${m['src'] ?? 'me'}', ref: m['ref'] as String?,
-        who: m['who'] as String?, project: m['project'] as String?, sync: m['sync'] as bool?);
+        who: m['who'] as String?, project: m['project'] as String?,
+        note: m['note'] as String?, type: m['type'] as String?, sync: m['sync'] as bool?);
   }
 
-  LineMeta copy() => LineMeta(id, at: at, src: src, ref: ref, who: who, project: project, sync: sync);
+  LineMeta copy() => LineMeta(id, at: at, src: src, ref: ref, who: who, project: project, note: note, type: type, sync: sync);
 }
 
 final _rnd = Random();
@@ -270,6 +275,10 @@ bool _veryLike(String a, String b) {
     } else if (before?['project'] != null) {
       a['project'] = before!['project'];
     }
+    final note = mt.note ?? '${before?['note'] ?? ''}';
+    if (note.isNotEmpty) a['note'] = note;
+    final type = mt.type ?? before?['type'];
+    if (type != null) a['type'] = type;
     if (before?['confirmed'] == true) a['confirmed'] = true; // 待确认里点过「是我的」：别再问
     // 模型拆的同一件：带过项目 / 确认，删掉
     for (final s in scenes) {
@@ -277,6 +286,8 @@ bool _veryLike(String a, String b) {
       final dup = l.where((m) => m['from'] != 'note' && _veryLike('${m['text']}', t.text) && '${m['who'] ?? '我'}' == t.who).toList();
       for (final m in dup) {
         if (m['project'] != null) a['project'] ??= m['project'];
+        if (m['note'] != null && mt.note == null) a['note'] ??= m['note'];
+        if (m['type'] != null) a['type'] ??= m['type'];
         if (m['confirmed'] == true && m['dismissed'] != true) a['confirmed'] = true;
         if (m['t'] != null) a['t'] = m['t'];
       }
